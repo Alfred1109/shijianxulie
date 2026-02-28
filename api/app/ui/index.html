@@ -1,0 +1,289 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>糖尿病随访风险分层看板</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;700&family=Fraunces:opsz,wght@9..144,500;9..144,700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/dashboard-assets/styles.css" />
+</head>
+<body>
+  <div class="backdrop"></div>
+  <main class="layout">
+    <header class="hero reveal">
+      <div>
+        <p class="eyebrow">Medical Holographic Database</p>
+        <h1>糖尿病随访风险分层展示页</h1>
+        <p class="subtitle">基于语义层与事件模型的实时队列视图，展示高/中/低风险患者分布、科室负载与近30天随访完成率趋势。</p>
+      </div>
+      <div class="hero-actions">
+        <button id="refreshRiskBtn" class="btn btn-primary">刷新风险快照</button>
+        <button id="reloadQueueBtn" class="btn btn-secondary">刷新队列视图</button>
+      </div>
+    </header>
+
+    <section class="panel controls reveal delay-1">
+      <div class="control-item">
+        <label for="riskTier">风险分层</label>
+        <select id="riskTier">
+          <option value="">全部</option>
+          <option value="high">高风险</option>
+          <option value="medium">中风险</option>
+          <option value="low">低风险</option>
+        </select>
+      </div>
+      <div class="control-item">
+        <label for="limit">条目数量</label>
+        <select id="limit">
+          <option value="50">50</option>
+          <option value="100" selected>100</option>
+          <option value="200">200</option>
+        </select>
+      </div>
+      <div class="control-item">
+        <label for="trendWindow">趋势窗口</label>
+        <select id="trendWindow">
+          <option value="7">7天</option>
+          <option value="30" selected>30天</option>
+        </select>
+      </div>
+      <div class="control-item wide">
+        <label for="searchInput">患者检索</label>
+        <input id="searchInput" type="text" placeholder="输入姓名 / person_id 片段" />
+      </div>
+      <div class="control-item info" id="statusText">状态：等待加载...</div>
+    </section>
+
+    <section class="stats reveal delay-2">
+      <article class="stat-card">
+        <h3>队列总人数</h3>
+        <p id="totalCount">0</p>
+      </article>
+      <article class="stat-card tone-high">
+        <h3>高风险人数</h3>
+        <p id="highCount">0</p>
+      </article>
+      <article class="stat-card tone-medium">
+        <h3>中风险人数</h3>
+        <p id="mediumCount">0</p>
+      </article>
+      <article class="stat-card tone-low">
+        <h3>低风险人数</h3>
+        <p id="lowCount">0</p>
+      </article>
+      <article class="stat-card">
+        <h3>平均风险分</h3>
+        <p id="avgScore">0.00</p>
+      </article>
+    </section>
+
+    <section class="panel layers-panel reveal delay-3">
+      <div class="table-head">
+        <h2>三层结构逻辑</h2>
+        <span>Semantic Layer</span>
+      </div>
+      <div class="layers-grid">
+        <article class="layer-card">
+          <h3 id="layer1Title">L1 术语映射层</h3>
+          <p id="layer1Summary">-</p>
+          <div class="layer-metrics" id="layer1Metrics"></div>
+        </article>
+        <article class="layer-card">
+          <h3 id="layer2Title">L2 主索引与事件层</h3>
+          <p id="layer2Summary">-</p>
+          <div class="layer-metrics" id="layer2Metrics"></div>
+        </article>
+        <article class="layer-card">
+          <h3 id="layer3Title">L3 图谱与特征层</h3>
+          <p id="layer3Summary">-</p>
+          <div class="layer-metrics" id="layer3Metrics"></div>
+        </article>
+      </div>
+      <div class="logic-diagram" aria-label="三层结构逻辑图">
+        <div class="logic-row logic-inputs">
+          <span class="logic-pill">原始诊疗数据</span>
+          <span class="logic-pill">检验影像数据</span>
+          <span class="logic-pill">医嘱与用药数据</span>
+        </div>
+        <div class="logic-flow">
+          <div class="logic-node node-l1">
+            <h4>L1 术语映射</h4>
+            <p>标准术语归一 + 编码映射</p>
+            <strong id="diagL1">-</strong>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="logic-node node-l2">
+            <h4>L2 主索引与事件</h4>
+            <p>EMPI + Encounter/Event 时序</p>
+            <strong id="diagL2">-</strong>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="logic-node node-l3">
+            <h4>L3 图谱与特征</h4>
+            <p>关系图谱 + 在线特征服务</p>
+            <strong id="diagL3">-</strong>
+          </div>
+        </div>
+        <div class="logic-row logic-outputs">
+          <span class="logic-pill output">风险分层</span>
+          <span class="logic-pill output">随访策略</span>
+          <span class="logic-pill output">临床决策支持</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel chart-panel reveal delay-4">
+      <h2>风险分布</h2>
+      <div class="bars" id="riskBars">
+        <div class="bar-row">
+          <span>高风险</span>
+          <div class="bar-track"><div class="bar fill-high" id="barHigh"></div></div>
+          <strong id="barHighLabel">0%</strong>
+        </div>
+        <div class="bar-row">
+          <span>中风险</span>
+          <div class="bar-track"><div class="bar fill-medium" id="barMedium"></div></div>
+          <strong id="barMediumLabel">0%</strong>
+        </div>
+        <div class="bar-row">
+          <span>低风险</span>
+          <div class="bar-track"><div class="bar fill-low" id="barLow"></div></div>
+          <strong id="barLowLabel">0%</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="split reveal delay-4">
+      <section class="panel dept-panel">
+        <h2>科室风险负载 Top</h2>
+        <div id="deptList" class="dept-list"></div>
+      </section>
+      <section class="panel trend-panel">
+        <h2>随访完成率趋势</h2>
+        <div class="trend-metrics">
+          <div><span>7天完成率</span><strong id="rate7">0%</strong></div>
+          <div><span>30天完成率</span><strong id="rate30">0%</strong></div>
+        </div>
+        <div id="trendBars" class="trend-bars"></div>
+      </section>
+    </section>
+
+    <section class="panel table-panel reveal delay-4">
+      <div class="table-head">
+        <h2>随访执行队列</h2>
+        <span id="tableCount">0 条</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>患者</th>
+              <th>科室</th>
+              <th>风险层级</th>
+              <th>风险分</th>
+              <th>血糖(mmol/L)</th>
+              <th>肌酐(umol/L)</th>
+              <th>高血压</th>
+              <th>风险原因</th>
+              <th>建议动作</th>
+              <th>计算时间</th>
+            </tr>
+          </thead>
+          <tbody id="queueBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel detail-panel reveal delay-4">
+      <div class="table-head">
+        <h2>明细展示</h2>
+        <span>术语 / 事件 / 图谱特征</span>
+      </div>
+      <div class="detail-grid">
+        <article class="detail-card">
+          <h3>术语明细</h3>
+          <div class="mini-wrap">
+            <table class="mini-table">
+              <thead>
+                <tr>
+                  <th>术语体系</th>
+                  <th>编码</th>
+                  <th>次数</th>
+                  <th>最近时间</th>
+                </tr>
+              </thead>
+              <tbody id="termDetailBody"></tbody>
+            </table>
+          </div>
+        </article>
+        <article class="detail-card">
+          <h3>事件明细</h3>
+          <div class="mini-wrap">
+            <table class="mini-table">
+              <thead>
+                <tr>
+                  <th>患者</th>
+                  <th>科室</th>
+                  <th>事件</th>
+                  <th>术语</th>
+                  <th>值</th>
+                  <th>时间</th>
+                </tr>
+              </thead>
+              <tbody id="eventDetailBody"></tbody>
+            </table>
+          </div>
+        </article>
+        <article class="detail-card">
+          <h3>图谱与特征明细</h3>
+          <div class="mini-wrap">
+            <h4>关系边样本</h4>
+            <table class="mini-table">
+              <thead>
+                <tr>
+                  <th>源</th>
+                  <th>关系</th>
+                  <th>目标</th>
+                  <th>时间</th>
+                </tr>
+              </thead>
+              <tbody id="edgeDetailBody"></tbody>
+            </table>
+            <h4>特征样本</h4>
+            <table class="mini-table">
+              <thead>
+                <tr>
+                  <th>实体</th>
+                  <th>特征</th>
+                  <th>值</th>
+                  <th>时间</th>
+                </tr>
+              </thead>
+              <tbody id="featureDetailBody"></tbody>
+            </table>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <template id="rowTemplate">
+    <tr>
+      <td class="patient"></td>
+      <td class="department"></td>
+      <td class="tier"></td>
+      <td class="score"></td>
+      <td class="glucose"></td>
+      <td class="creatinine"></td>
+      <td class="htn"></td>
+      <td class="reason"></td>
+      <td class="action"></td>
+      <td class="time"></td>
+    </tr>
+  </template>
+
+  <script src="/dashboard-assets/app.js"></script>
+</body>
+</html>
